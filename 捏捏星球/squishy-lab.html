@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#fbe3f1">
+<title>捏捏星球 · 捏捏实验室</title>
+<style>
+  :root { --ink:#5b4660; --pill:rgba(255,255,255,.62); --line:rgba(255,255,255,.9); --accent:#ff8fab; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  html,body { margin:0; height:100%; overflow:hidden; }
+  body {
+    font-family:"PingFang SC","Microsoft YaHei","HarmonyOS Sans SC",system-ui,sans-serif; color:var(--ink);
+    background:radial-gradient(120% 90% at 50% 20%, #fff6fb 0%, #fbe3f1 38%, #e3dcff 100%);
+    user-select:none; -webkit-user-select:none;
+  }
+  canvas#stage { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  .glass { background:var(--pill); border:1px solid var(--line); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+           box-shadow:0 8px 28px rgba(150,110,170,.16); }
+  header { position:fixed; left:112px; top:14px; pointer-events:none; }
+  header h1 { margin:0; font-size:24px; letter-spacing:2px; font-weight:800; }
+  header p { margin:4px 0 0; font-size:13px; opacity:.7; }
+  #topright { position:fixed; right:16px; top:16px; display:flex; gap:8px; align-items:center; }
+  button { font:inherit; color:inherit; cursor:pointer; border:none; }
+  .pillbtn { height:38px; padding:0 14px; border-radius:999px; font-size:13px; }
+  .pillbtn.off { opacity:.6; }
+  .icon { width:38px; height:38px; border-radius:50%; font-size:17px; }
+  #tools { position:fixed; left:16px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:10px;
+           padding:8px; border-radius:26px; }
+  #tools button { width:58px; height:58px; border-radius:20px; background:transparent; font-size:12px; line-height:1.25; transition:.18s; }
+  #tools button i { display:block; font-style:normal; font-size:22px; }
+  #tools button.on, .seg button.on { background:#fff; box-shadow:0 4px 14px rgba(255,120,160,.28); color:#e0527a; }
+  #bottom { position:fixed; left:0; right:0; bottom:16px; display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
+  #bottom > * { pointer-events:auto; }
+  .seg { display:flex; gap:4px; padding:5px; border-radius:999px; }
+  .seg button { padding:8px 18px; border-radius:999px; background:transparent; font-size:13px; transition:.18s; }
+  /* 首页：选一只捏捏点进去 */
+  #home { position:fixed; inset:0; overflow-y:auto; padding:56px 20px 40px; display:flex; flex-direction:column; align-items:center; }
+  #home h1 { margin:0 0 34px; font-size:40px; letter-spacing:6px; font-weight:800; }
+  #home > p { margin:10px 0 26px; font-size:15px; opacity:.7; }
+  #home section { width:100%; max-width:1040px; margin-bottom:40px; }
+  #home h2 { margin:0 0 16px; font-size:20px; letter-spacing:2px; text-align:center; }
+  #home h2 small { font-size:12px; font-weight:400; letter-spacing:0; opacity:.6; margin-left:8px; }
+  .grid, .grid.big { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 193px)); gap:18px; justify-content:center; }
+  .card { display:flex; flex-direction:column; align-items:center; padding:10px 10px 14px; border-radius:24px; text-align:center;
+          transition:transform .18s, box-shadow .18s; }
+  button.card:hover { transform:translateY(-6px) scale(1.02); box-shadow:0 18px 40px rgba(255,120,160,.28); }
+  button.card:active { transform:scale(.97); }
+  .card .thumb { width:100%; aspect-ratio:1; border-radius:20px; background:rgba(255,255,255,.55) center/cover no-repeat;
+                 display:flex; align-items:center; justify-content:center; font-size:64px; }
+  .card b { margin-top:10px; font-size:15px; }
+  .card small { margin-top:3px; font-size:12px; opacity:.65; }
+  .card.soon { opacity:.5; }
+  #back { position:fixed; left:16px; top:16px; }
+  body:not(.playing) :is(header, #topright, #tools, #bottom, #back, canvas#stage) { display:none; }
+  body.playing #home { display:none; }
+  header h1 { pointer-events:auto; }
+  body.clean :is(header, #topright, #tools, #bottom, #back) { display:none; }
+  #cleanExit { position:fixed; left:0; top:0; width:84px; height:84px; display:none; background:transparent; z-index:20; }
+  body.clean.playing #cleanExit { display:block; }
+  #err { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:30px; text-align:center; font-size:15px; }
+  /* 手机版：顶上一行是 返回 / 重置 / 声音，标题在第二行居中；工具栏横着放在底部，手感栏在它上面 */
+  @media (max-width:640px) {
+    #back { left:calc(10px + env(safe-area-inset-left)); top:calc(10px + env(safe-area-inset-top)); }
+    #topright { right:calc(10px + env(safe-area-inset-right)); top:calc(10px + env(safe-area-inset-top)); gap:6px; }
+    header { left:0; right:0; top:calc(58px + env(safe-area-inset-top)); text-align:center; }
+    header h1 { font-size:19px; } header p { display:none; }
+    #tools { top:auto; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); flex-direction:row; gap:6px; padding:6px; border-radius:24px; }
+    #tools button { width:74px; height:60px; }
+    #bottom { bottom:calc(94px + env(safe-area-inset-bottom)); }
+    .seg button { padding:8px 14px; }
+    #home { padding:calc(34px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom)); }
+    #home h1 { font-size:30px; margin-bottom:22px; }
+    .grid, .grid.big { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+    .card { padding:10px 10px 14px; border-radius:22px; } .card b { font-size:15px; margin-top:8px; } .card small { font-size:11px; }
+  }
+</style>
+<script>if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('embed');</script>
+<style>
+  html.embed body{background:radial-gradient(circle at 50% 40%,#fff 0%,#fff6f8 38%,#FFE9EF 78%,#FFE0E9 100%)}
+  html.embed #home,html.embed header,html.embed #topright,html.embed #tools,html.embed #bottom,html.embed #back,html.embed #cleanExit{display:none!important}
+  html.embed body.playing canvas#stage{display:block!important}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<button id="back" class="pillbtn glass">‹ 全部捏捏</button>
+<button id="cleanExit" aria-label="显示按钮"></button>
+<header>
+  <h1 id="toyTitle">电子捏捏</h1>
+</header>
+
+<div id="topright">
+  <button id="reset" class="pillbtn glass" title="把这只捏捏恢复成全新的">↺ 重置</button>
+  <button id="sound" class="icon glass" title="声音">🔊</button>
+</div>
+
+<div id="tools" class="glass">
+  <button data-tool="poke" class="on"><i>👆</i>戳</button>
+  <button data-tool="pinch"><i>🤏</i>捏</button>
+  <button data-tool="palm"><i>✋</i>压</button>
+</div>
+
+<div id="bottom">
+  <div id="feel" class="seg glass">
+    <button data-feel="bouncy" class="on">Q弹硅胶</button>
+    <button data-feel="slow">奶油感</button>
+    <button data-feel="water">水感</button>
+  </div>
+</div>
+<div id="home">
+  <h1>电子捏捏</h1>
+  <p>捏捏星球实验室 · 29 只 1:1 移植 · 离线可玩</p>
+  <section>
+    <h2>脆皮捏捏</h2>
+    <div class="grid big">
+      <button class="card glass" data-toy="crisp" data-name="脆皮捏捏"><span class="thumb"></span><b>脆皮捏捏</b></button>
+      <button class="card glass" data-toy="layer" data-name="多层脆皮捏捏"><span class="thumb"></span><b>多层脆皮捏捏</b></button>
+      <button class="card glass" data-toy="burger" data-name="汉堡捏捏"><span class="thumb"></span><b>汉堡捏捏</b></button>
+      <button class="card glass" data-toy="fries" data-name="薯条捏捏"><span class="thumb"></span><b>薯条捏捏</b></button>
+      <button class="card glass" data-toy="donut" data-name="甜甜圈捏捏"><span class="thumb"></span><b>甜甜圈捏捏</b></button>
+      <button class="card glass" data-toy="carrot" data-name="胡萝卜捏捏"><span class="thumb"></span><b>胡萝卜捏捏</b></button>
+      <button class="card glass" data-toy="hotdog" data-name="热狗捏捏"><span class="thumb"></span><b>热狗捏捏</b></button>
+      <button class="card glass" data-toy="bread" data-name="面包捏捏"><span class="thumb"></span><b>面包捏捏</b></button>
+      <button class="card glass" data-toy="ice" data-name="脆皮冰激凌"><span class="thumb"></span><b>脆皮冰激凌</b></button>
+      <button class="card glass" data-toy="egg" data-name="咸鸭蛋捏捏"><span class="thumb"></span><b>咸鸭蛋捏捏</b></button>
+      <button class="card glass" data-toy="mango" data-name="芒果爆浆捏捏"><span class="thumb"></span><b>芒果爆浆捏捏</b></button>
+      <button class="card glass" data-toy="choco" data-name="巧克力脆球捏捏"><span class="thumb"></span><b>巧克力脆球捏捏</b></button>
+      <button class="card glass" data-toy="melon" data-name="西瓜捏捏"><span class="thumb"></span><b>西瓜捏捏</b></button>
+      <button class="card glass" data-toy="berry" data-name="草莓捏捏"><span class="thumb"></span><b>草莓捏捏</b></button>
+      <button class="card glass" data-toy="apple" data-name="苹果片捏捏"><span class="thumb"></span><b>苹果片捏捏</b></button>
+      <button class="card glass" data-toy="citrus" data-name="橙子柠檬片捏捏"><span class="thumb"></span><b>橙子柠檬片捏捏</b></button>
+    </div>
+  </section>
+  <section>
+    <h2>球皮捏捏</h2>
+    <div class="grid">
+      <button class="card glass" data-toy="malt" data-name="麦芽糖捏捏"><span class="thumb"></span><b>麦芽糖捏捏</b></button>
+      <button class="card glass" data-toy="bead" data-name="粉珠捏捏"><span class="thumb"></span><b>粉珠捏捏</b></button>
+      <button class="card glass" data-toy="pearl" data-name="蓝珠捏捏"><span class="thumb"></span><b>蓝珠捏捏</b></button>
+      <button class="card glass" data-toy="brick" data-name="积木捏捏"><span class="thumb"></span><b>积木捏捏</b></button>
+      <button class="card glass" data-toy="butter" data-name="凡士林黄油条捏捏"><span class="thumb"></span><b>凡士林黄油条捏捏</b></button>
+    </div>
+  </section>
+  <section>
+    <h2>气泡捏捏</h2>
+    <div class="grid">
+      <button class="card glass" data-toy="fizz" data-name="碳酸小袋子捏捏"><span class="thumb"></span><b>碳酸小袋子捏捏</b></button>
+      <button class="card glass" data-toy="fizzO" data-name="橘子气泡水捏捏"><span class="thumb"></span><b>橘子气泡水捏捏</b></button>
+      <button class="card glass" data-toy="fizzC" data-name="可乐气泡水捏捏"><span class="thumb"></span><b>可乐气泡水捏捏</b></button>
+      <button class="card glass" data-toy="fizzL" data-name="荔枝气泡水捏捏"><span class="thumb"></span><b>荔枝气泡水捏捏</b></button>
+    </div>
+  </section>
+  <section>
+    <h2>其他</h2>
+    <div class="grid">
+      <button class="card glass" data-toy="soap" data-name="肥皂球捏捏"><span class="thumb"></span><b>肥皂球捏捏</b></button>
+      <button class="card glass" data-toy="cake" data-name="草莓蛋糕"><span class="thumb"></span><b>草莓蛋糕</b></button>
+      <button class="card glass" data-toy="cat" data-name="奶油小猫"><span class="thumb"></span><b>奶油小猫</b></button>
+      <button class="card glass" data-toy="slime" data-name="史莱姆"><span class="thumb"></span><b>史莱姆</b></button>
+    </div>
+  </section>
+</div>
+<div id="err"></div>
+
+<script>
+  window.addEventListener('error', e => {
+    if (window.__loaded) return;
+    const el = document.getElementById('err');
+    el.style.display = 'flex';
+    el.textContent = '加载失败：' + (e.message || '请确认 lab-bundle.js 与 sounds.js 和本页在同一文件夹');
+  });
+</script>
+<script src="sounds.js"></script>
+<script src="lab-bundle.js"></script>
+</body>
+</html>
